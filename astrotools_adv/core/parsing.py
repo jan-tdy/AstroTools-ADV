@@ -300,7 +300,7 @@ def parse_skycoord(text: str, frame: str = "icrs", unit: Any = None,
         ":" in fields[0]
         or (
             len(fields) == 6
-            and all(re.fullmatch(r"[+-]?\\d+(?:\\.\\d+)?", field)
+            and all(re.fullmatch(r"[+-]?[0-9]+(?:[.][0-9]+)?", field)
                     for field in fields)
         )
     )
