@@ -292,8 +292,26 @@ def parse_skycoord(text: str, frame: str = "icrs", unit: Any = None,
     if not text:
         raise ParseError(f"{name}: empty value.")
     attempts: List[Exception] = []
-    for kwargs in ({"unit": unit} if unit is not None else {"unit": (u.deg, u.deg)},
-                   {"unit": (u.hourangle, u.deg)}, {}):
+    # In the conventional two-coordinate form, a colon in the first field or
+    # three numeric fields for RA signals implicit sexagesimal hours. Plain
+    # decimal pairs (for example, "10.68 41.27") continue to mean degrees.
+    fields = text.replace(",", " ").split()
+    implicit_sexagesimal_ra = bool(fields) and (
+        ":" in fields[0]
+        or (
+            len(fields) == 6
+            and all(re.fullmatch(r"[+-]?\\d+(?:\\.\\d+)?", field)
+                    for field in fields)
+        )
+    )
+    if unit is not None:
+        unit_options = [unit, (u.hourangle, u.deg)]
+    elif implicit_sexagesimal_ra:
+        unit_options = [(u.hourangle, u.deg), (u.deg, u.deg)]
+    else:
+        unit_options = [(u.deg, u.deg), (u.hourangle, u.deg)]
+    for coordinate_unit in [*unit_options, None]:
+        kwargs = {} if coordinate_unit is None else {"unit": coordinate_unit}
         try:
             return SkyCoord(text.replace(",", " "), frame=frame, **kwargs)
         except Exception as exc:  # noqa: BLE001
