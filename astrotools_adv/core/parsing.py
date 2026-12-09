@@ -304,6 +304,11 @@ def parse_skycoord(text: str, frame: str = "icrs", unit: Any = None,
                     for field in fields)
         )
     )
+    coordinate_text = text.replace(",", " ")
+    if implicit_sexagesimal_ra and ":" not in fields[0] and len(fields) == 6:
+        # Astropy treats six whitespace-separated fields as degrees even when
+        # hourangle is supplied. Add explicit separators so the unit is honored.
+        coordinate_text = "{} {}".format(":".join(fields[:3]), ":".join(fields[3:]))
     if unit is not None:
         unit_options = [unit, (u.hourangle, u.deg)]
     elif implicit_sexagesimal_ra:
@@ -313,7 +318,7 @@ def parse_skycoord(text: str, frame: str = "icrs", unit: Any = None,
     for coordinate_unit in [*unit_options, None]:
         kwargs = {} if coordinate_unit is None else {"unit": coordinate_unit}
         try:
-            return SkyCoord(text.replace(",", " "), frame=frame, **kwargs)
+            return SkyCoord(coordinate_text, frame=frame, **kwargs)
         except Exception as exc:  # noqa: BLE001
             attempts.append(exc)
     if re.search(r"[A-Za-z]{2,}", text) and not re.search(r"\d+\s*[hdms:]", text):
