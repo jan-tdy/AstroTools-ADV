@@ -292,10 +292,33 @@ def parse_skycoord(text: str, frame: str = "icrs", unit: Any = None,
     if not text:
         raise ParseError(f"{name}: empty value.")
     attempts: List[Exception] = []
-    for kwargs in ({"unit": unit} if unit is not None else {"unit": (u.deg, u.deg)},
-                   {"unit": (u.hourangle, u.deg)}, {}):
+    # In the conventional two-coordinate form, a colon in the first field or
+    # three numeric fields for RA signals implicit sexagesimal hours. Plain
+    # decimal pairs (for example, "10.68 41.27") continue to mean degrees.
+    fields = text.replace(",", " ").split()
+    implicit_sexagesimal_ra = bool(fields) and (
+        ":" in fields[0]
+        or (
+            len(fields) == 6
+            and all(re.fullmatch(r"[+-]?[0-9]+(?:[.][0-9]+)?", field)
+                    for field in fields)
+        )
+    )
+    coordinate_text = text.replace(",", " ")
+    if implicit_sexagesimal_ra and ":" not in fields[0] and len(fields) == 6:
+        # Astropy treats six whitespace-separated fields as degrees even when
+        # hourangle is supplied. Mark the RA and declination units explicitly.
+        coordinate_text = "{}h{}m{}s {}d{}m{}s".format(*fields)
+    if unit is not None:
+        unit_options = [unit, (u.hourangle, u.deg)]
+    elif implicit_sexagesimal_ra:
+        unit_options = [(u.hourangle, u.deg), (u.deg, u.deg)]
+    else:
+        unit_options = [(u.deg, u.deg), (u.hourangle, u.deg)]
+    for coordinate_unit in [*unit_options, None]:
+        kwargs = {} if coordinate_unit is None else {"unit": coordinate_unit}
         try:
-            return SkyCoord(text.replace(",", " "), frame=frame, **kwargs)
+            return SkyCoord(coordinate_text, frame=frame, **kwargs)
         except Exception as exc:  # noqa: BLE001
             attempts.append(exc)
     if re.search(r"[A-Za-z]{2,}", text) and not re.search(r"\d+\s*[hdms:]", text):
