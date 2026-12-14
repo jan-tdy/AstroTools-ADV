@@ -62,6 +62,9 @@ def test_angle_time_coord():
     assert c.ra.deg == pytest.approx(10.68)
     c2 = p.parse_skycoord("00h42m44s +41d16m09s")
     assert c2.ra.deg == pytest.approx(10.6833, abs=1e-3)
+    for text in ("00:42:44.3 +41:16:09", "00 42 44.3 +41 16 09"):
+        coord = p.parse_skycoord(text)
+        assert coord.ra.deg == pytest.approx(10.6846, abs=1e-3)
     with pytest.raises(p.ParseError):
         p.parse_skycoord("")
 
