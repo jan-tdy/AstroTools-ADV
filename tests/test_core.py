@@ -17,8 +17,12 @@ def test_safe_eval_basic():
     assert q.unit == u.m and list(q.value) == [0, 0.5, 1]
 
 
-@pytest.mark.parametrize("bad", ["__import__('os')", "u.__class__", "np.os", "x", "",
-                                 "lambda: 1", "[i for i in range(3)]", "1 +", "2**100000"])
+@pytest.mark.parametrize("bad", [
+    "__import__('os')", "u.__class__", "np.os", "x", "",
+    "lambda: 1", "[i for i in range(3)]", "1 +", "2**100000",
+    "np.save('x', [1])", "np.load('x', allow_pickle=True)",
+    "np.ctypeslib.load_library('a', 'b')", "ones(10**9)",
+])
 def test_safe_eval_rejects(bad):
     with pytest.raises(p.ParseError):
         p.safe_eval(bad)
@@ -240,7 +244,7 @@ def test_panels_do_not_shadow_qwidget_methods(qtbot):
         for name, cls in inspect.getmembers(mod, inspect.isclass):
             if cls.__module__ == mod.__name__ and issubclass(cls, QWidget):
                 clashes += [f"{info.name}.{name}.{attr}" for attr in vars(cls)
-                            if attr in qt_names and not attr.startswith("__")
+                            if attr in qt_names and not attr.startswith("__"]
                             and attr not in allowed_events]
     assert clashes == []
 
