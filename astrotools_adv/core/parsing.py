@@ -273,3 +273,103 @@ def parse_array(text: str, name: str = "values") -> np.ndarray:
 # Astronomy objects
 # --------------------------------------------------------------------------- #
 def parse_angle(text: str, default_unit: Any = u.deg, name: str = "angle") -> Angle:
+    """Parse ``'10.5'`` (``default_unit``), ``'10h30m'``, ``'-5d12m3s'``, ``'1.2 rad'``."""
+    text = (text or "").strip()
+    if not text:
+        raise ParseError(f"{name}: empty value.")
+    try:
+        return Angle(text, unit=default_unit)
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        return Angle(text.replace(",", "."), unit=default_unit)
+    except Exception as exc:  # noqa: BLE001
+        raise ParseError(f"{name}: cannot parse {text!r} as an angle ({exc}).") from None
+
+
+_NUMERIC_TIME_FORMATS = ("jd", "mjd", "unix", "jyear", "byear", "decimalyear", "gps",
+                         "cxcsec", "plot_date")
+
+
+def parse_time(text: str, fmt: Optional[str] = None, scale: Optional[str] = None,
+               name: str = "time") -> Time:
+    """Parse ISO strings, ``'now'``, ``'J2000'``-style epochs, JD/MJD (with ``fmt``)."""
+    text = (text or "").strip()
+    if not text:
+        raise ParseError(f"{name}: empty value.")
+    kwargs: Dict[str, Any] = {}
+    if fmt and fmt != "auto":
+        kwargs["format"] = fmt
+    if scale and scale != "auto":
+        kwargs["scale"] = scale
+    try:
+        if text.lower() == "now":
+            return Time.now()
+        if fmt in (None, "auto") and re.fullmatch(r"[JB]\d{4}(\.\d+)?", text):
+            return Time(text, format="jyear_str" if text[0] == "J" else "byear_str", **{
+                k: v for k, v in kwargs.items() if k != "format"})
+        if fmt in _NUMERIC_TIME_FORMATS:
+            return Time(float(text.replace(",", ".")), **kwargs)
+        return Time(text, **kwargs)
+    except Exception as exc:  # noqa: BLE001
+        raise ParseError(f"{name}: cannot parse {text!r} ({exc}).") from None
+
+
+def parse_skycoord(text: str, frame: str = "icrs", unit: Any = None,
+                   name: str = "coordinate") -> SkyCoord:
+    """Parse ``'10.68 41.27'``, ``'00h42m44s +41d16m09s'`` or a resolvable name.
+
+    Names (``'M31'``) need network access via astropy's Sesame resolver and are
+    only tried when the text contains letters that cannot be a sexagesimal.
+    """
+    text = (text or "").strip()
+    if not text:
+        raise ParseError(f"{name}: empty value.")
+    attempts: List[Exception] = []
+    # In the conventional two-coordinate form, a colon in the first field or
+    # three numeric fields for RA signals implicit sexagesimal hours. Plain
+    # decimal pairs (for example, "10.68 41.27") continue to mean degrees.
+    fields = text.replace(",", " ").split()
+    implicit_sexagesimal_ra = bool(fields) and (
+        ":" in fields[0]
+        or (
+            len(fields) == 6
+            and all(re.fullmatch(r"[+-]?[0-9]+(?:[.][0-9]+)?", field)
+                    for field in fields)
+        )
+    )
+    coordinate_text = text.replace(",", " ")
+    if implicit_sexagesimal_ra and ":" not in fields[0] and len(fields) == 6:
+        # Astropy treats six whitespace-separated fields as degrees even when
+        # hourangle is supplied. Mark the RA and declination units explicitly.
+        coordinate_text = "{}h{}m{}s {}d{}m{}s".format(*fields)
+    if unit is not None:
+        unit_options = [unit, (u.hourangle, u.deg)]
+    elif implicit_sexagesimal_ra:
+        unit_options = [(u.hourangle, u.deg), (u.deg, u.deg)]
+    else:
+        unit_options = [(u.deg, u.deg), (u.hourangle, u.deg)]
+    for coordinate_unit in [*unit_options, None]:
+        kwargs = {} if coordinate_unit is None else {"unit": coordinate_unit}
+        try:
+            return SkyCoord(coordinate_text, frame=frame, **kwargs)
+        except Exception as exc:  # noqa: BLE001
+            attempts.append(exc)
+    if re.search(r"[A-Za-z]{2,}", text) and not re.search(r"\d+\s*[hdms:]", text):
+        try:
+            return SkyCoord.from_name(text, frame=frame)
+        except Exception as exc:  # noqa: BLE001
+            raise ParseError(f"{name}: cannot resolve {text!r} ({exc}).") from None
+    raise ParseError(f"{name}: cannot parse {text!r} ({attempts[-1]}).")
+
+
+def split_lines(text: str) -> List[str]:
+    """Non-empty, stripped, non-comment lines."""
+    return [ln.strip() for ln in (text or "").splitlines()
+            if ln.strip() and not ln.strip().startswith("#")]
+
+
+def format_exception(exc: BaseException) -> str:
+    """One readable line for dialogs."""
+    msg = str(exc).strip()
+    return f"{type(exc).__name__}: {msg}" if msg else type(exc).__name__

@@ -17,6 +17,7 @@ from PyQt5.QtWidgets import QWidget
 
 from ..core.parsing import ParseError, parse_angle, parse_skycoord, parse_time, split_lines
 from ..core.registry import ModuleSpec
+from ..core.tasks import ASTROPY_LOCK
 from ..core.widgets import ParamForm
 from ..core.workspace import Workspace
 from .units_constants import StoringPanel, read_quantity
@@ -41,7 +42,7 @@ IERS_STATUS = {iers.FROM_IERS_B: "IERS-B (final)", iers.FROM_IERS_A: "IERS-A (ob
                iers.TIME_BEYOND_IERS_RANGE: "beyond the table (extrapolated)"}
 
 GEOCENTER = EarthLocation.from_geocentric(0 * u.m, 0 * u.m, 0 * u.m)
-_LOCK = threading.RLock()  # astropy's config / warnings state is process-global
+_LOCK = ASTROPY_LOCK  # astropy's config / warnings state is process-global (shared lock)
 
 
 # --------------------------------------------------------------------------- #

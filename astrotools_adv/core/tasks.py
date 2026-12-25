@@ -16,6 +16,11 @@ from PyQt5.QtCore import QObject, QRunnable, QThreadPool, pyqtSignal
 # redirecting code takes this lock first.
 OUTPUT_LOCK = threading.RLock()
 
+# astropy's config (``set_temp``), ``warnings.catch_warnings`` and ``ScienceState.set``
+# (solar_system_ephemeris) save/restore process-global state. Overlapping use from two worker
+# threads can restore a stale value for good, so every such context takes this lock first.
+ASTROPY_LOCK = threading.RLock()
+
 _synchronous = False
 _alive: List["_Task"] = []  # keeps running tasks (and their signals) referenced
 
