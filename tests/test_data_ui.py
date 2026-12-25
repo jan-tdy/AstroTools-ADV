@@ -29,6 +29,10 @@ def test_every_button_runs_without_coding_errors(qtbot, ws, specs, monkeypatch, 
     seen = []
     monkeypatch.setattr("astrotools_adv.core.widgets.error_box",
                         lambda parent, exc, detail="": seen.append(exc))
+    # Modal file dialogs would block a headless run forever; behave like "Cancel".
+    for dialog in ("getSaveFileName", "getOpenFileName", "getOpenFileNames"):
+        monkeypatch.setattr(f"astrotools_adv.core.widgets.QFileDialog.{dialog}",
+                            staticmethod(lambda *a, **k: ("", "")))
     ws.put("t", Table({"a": [1.0, 2.0, 3.0], "b": [3.0, 2.0, 1.0]}))
     panel = specs[key].factory(ws)
     qtbot.addWidget(panel)

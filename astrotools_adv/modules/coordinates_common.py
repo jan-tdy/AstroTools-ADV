@@ -34,6 +34,7 @@ from ..core.parsing import (
     ParseError, parse_angle, parse_float, parse_quantity, parse_skycoord, parse_time,
     parse_unit,
 )
+from ..core.tasks import ASTROPY_LOCK
 from ..core.widgets import monospace
 from ..core.workspace import Workspace
 
@@ -53,7 +54,7 @@ def offline_iers() -> Iterator[None]:
     import erfa
     from astropy.utils.exceptions import AstropyWarning
 
-    with iers.conf.set_temp("auto_download", False), \
+    with ASTROPY_LOCK, iers.conf.set_temp("auto_download", False), \
             iers.conf.set_temp("iers_degraded_accuracy", "ignore"), \
             warnings.catch_warnings():
         warnings.simplefilter("ignore", erfa.ErfaWarning)

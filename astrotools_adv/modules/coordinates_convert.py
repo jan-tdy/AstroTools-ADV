@@ -15,6 +15,7 @@ from ..core.parsing import (
     ParseError, parse_angle, parse_array, parse_float, parse_unit, split_lines,
 )
 from ..core.registry import ModuleSpec
+from ..core.tasks import ASTROPY_LOCK
 from ..core.widgets import ModulePanel
 from ..core.workspace import Workspace
 from .coordinates_common import (
@@ -111,14 +112,15 @@ def resolve_names(names: List[str], timeout: float = 10.0) -> Tuple[Optional[Sky
     ok_names: List[str] = []
     coords: List[SkyCoord] = []
     errors: List[str] = []
-    with data_conf.set_temp("remote_timeout", timeout):
-        for name in names:
-            try:
+    for name in names:
+        try:
+            # Lock per lookup (not per batch) so other tools wait at most one request.
+            with ASTROPY_LOCK, data_conf.set_temp("remote_timeout", timeout):
                 coords.append(SkyCoord.from_name(name))
-                ok_names.append(name)
-            except Exception as exc:  # noqa: BLE001 - NameResolveError, URLError, timeouts
-                msg = str(exc).strip().splitlines()[0] if str(exc).strip() else type(exc).__name__
-                errors.append(f"{name}: {msg}")
+            ok_names.append(name)
+        except Exception as exc:  # noqa: BLE001 - NameResolveError, URLError, timeouts
+            msg = str(exc).strip().splitlines()[0] if str(exc).strip() else type(exc).__name__
+            errors.append(f"{name}: {msg}")
     return (SkyCoord(coords) if coords else None), ok_names, errors
 
 

@@ -104,10 +104,14 @@ def discover_services() -> List[ServiceInfo]:
                 continue
             sub = list(spec.submodule_search_locations or []) if spec else []
             names = {m.name for m in pkgutil.iter_modules(sub)}
-            if "core" in names:
-                found.append(ServiceInfo(full[len("astroquery."):], full))
-            elif depth < 2:
+            before = len(found)
+            if depth < 2:
                 walk(sub, full + ".", depth + 1)
+            # ``astroquery.linelists`` only holds a shared ``core`` base module; its services
+            # are the ``cdms`` / ``jplspec`` sub-packages, so the parent is listed only when
+            # it has no service children of its own.
+            if "core" in names and len(found) == before:
+                found.append(ServiceInfo(full[len("astroquery."):], full))
 
     walk(astroquery.__path__, "astroquery.", 0)
     return sorted(found, key=lambda s: s.label)

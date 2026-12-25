@@ -244,7 +244,7 @@ def test_panels_do_not_shadow_qwidget_methods(qtbot):
         for name, cls in inspect.getmembers(mod, inspect.isclass):
             if cls.__module__ == mod.__name__ and issubclass(cls, QWidget):
                 clashes += [f"{info.name}.{name}.{attr}" for attr in vars(cls)
-                            if attr in qt_names and not attr.startswith("__"]
+                            if attr in qt_names and not attr.startswith("__")
                             and attr not in allowed_events]
     assert clashes == []
 
@@ -264,3 +264,35 @@ def test_building_every_panel_leaves_stdout_intact(qtbot):
         spec.factory(w).deleteLater()
     _tasks.wait_all(60000)
     assert sys.stdout is out and sys.stderr is err
+
+
+def test_astropy_global_state_survives_overlapping_threads():
+    """Overlapping offline_iers()/resolve-style set_temp contexts must restore the config."""
+    import threading
+    import time as _time
+
+    from astropy.utils import iers
+    from astropy.utils.data import conf as data_conf
+
+    from astrotools_adv.modules.coordinates_common import offline_iers
+
+    before = (iers.conf.auto_download, data_conf.remote_timeout)
+    iers.conf.auto_download = True
+    barrier = threading.Barrier(2)
+
+    def worker(delay):
+        barrier.wait()
+        _time.sleep(delay)
+        with offline_iers():
+            _time.sleep(0.05)
+            assert iers.conf.auto_download is False
+
+    try:
+        threads = [threading.Thread(target=worker, args=(d,)) for d in (0.0, 0.01)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        assert iers.conf.auto_download is True
+    finally:
+        iers.conf.auto_download = before[0]

@@ -18,6 +18,7 @@ from PyQt5.QtWidgets import QAbstractItemView, QGroupBox, QListWidget, QVBoxLayo
 
 from ..core.parsing import ParseError, parse_time
 from ..core.registry import ModuleSpec
+from ..core.tasks import ASTROPY_LOCK
 from ..core.widgets import ModulePanel
 from ..core.workspace import Workspace
 from .coordinates_common import (
@@ -43,23 +44,25 @@ def ephemeris_context(name: str) -> Iterator[None]:
     """Use ``solar_system_ephemeris`` ``name``; non-builtin ones need jplephem and a cached
     or downloadable kernel - failures become a :class:`ParseError`."""
     if name == "builtin":
-        with solar_system_ephemeris.set("builtin"):
+        with ASTROPY_LOCK, solar_system_ephemeris.set("builtin"):
             yield
         return
     if importlib.util.find_spec("jplephem") is None:
         raise ParseError(f"The {name!r} ephemeris needs the 'jplephem' package "
                          "(pip install jplephem) and a kernel file; use 'builtin' for "
                          "an offline calculation.")
-    try:
-        with data_conf.set_temp("remote_timeout", 10.0):
-            ctx = solar_system_ephemeris.set(name)
-            get_body_barycentric("earth", Time("2024-01-01"))  # forces the kernel load
-    except Exception as exc:  # noqa: BLE001 - download failure, unknown name, ...
-        solar_system_ephemeris.set("builtin")
-        raise ParseError(f"Ephemeris {name!r} is not available (kernel not cached and could "
-                         f"not be downloaded): {exc}") from None
-    with ctx:
-        yield
+    # Held for the whole block: the ephemeris must not change under a running calculation.
+    with ASTROPY_LOCK:
+        try:
+            with data_conf.set_temp("remote_timeout", 10.0):
+                ctx = solar_system_ephemeris.set(name)
+                get_body_barycentric("earth", Time("2024-01-01"))  # forces the kernel load
+        except Exception as exc:  # noqa: BLE001 - download failure, unknown name, ...
+            solar_system_ephemeris.set("builtin")
+            raise ParseError(f"Ephemeris {name!r} is not available (kernel not cached and could "
+                             f"not be downloaded): {exc}") from None
+        with ctx:
+            yield
 
 
 def _body_coord(name: str, times: Time, location: Optional[EarthLocation]) -> SkyCoord:
